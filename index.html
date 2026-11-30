@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>冷水水泳 安全露出時間ガイド</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  .risk-meter { transition:width 0.6s ease; }
+  .fade-in { animation:fadeIn 0.4s ease; }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+  input[type=range] { accent-color:#06b6d4; }
+  .session-row { animation:slideIn 0.3s ease; }
+  @keyframes slideIn { from{opacity:0;transform:translateX(-10px)} to{opacity:1;transform:translateX(0)} }
+</style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen">
+<div class="max-w-5xl mx-auto px-4 py-8">
+  <h1 class="text-3xl font-bold text-center mb-1 text-cyan-400">冷水水泳 安全ガイド</h1>
+  <p class="text-center text-gray-400 mb-6">水温・体格・慣熟レベルに応じた安全な露出時間を計算</p>
+
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+    <!-- Input Panel -->
+    <div class="bg-gray-800 rounded-xl p-6 border border-cyan-800">
+      <h2 class="text-xl font-bold text-cyan-300 mb-4">入力パラメーター</h2>
+
+      <div class="mb-5">
+        <div class="flex justify-between mb-2">
+          <label class="font-medium" for="tempSlider">水温</label>
+          <span id="tempVal" class="text-cyan-400 font-bold text-lg">15°C</span>
+        </div>
+        <input type="range" id="tempSlider" min="0" max="25" value="15" step="0.5"
+          class="w-full" aria-label="水温スライダー" oninput="updateTemp()">
+        <div class="flex justify-between text-xs text-gray-500 mt-1">
+          <span>0°C (極寒)</span><span>15°C (冷水)</span><span>25°C (温水)</span>
+        </div>
+      </div>
+
+      <div class="mb-5">
+        <label class="font-medium block mb-2" for="weightInput">体重 (kg)</label>
+        <input type="number" id="weightInput" value="65" min="40" max="120"
+          class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2" aria-label="体重">
+      </div>
+
+      <div class="mb-5">
+        <label class="font-medium block mb-2">慣熟レベル</label>
+        <div class="flex gap-2 flex-wrap">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="radio" name="level" value="beginner" checked class="accent-cyan-400"> 初心者
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="radio" name="level" value="intermediate" class="accent-cyan-400"> 中級者
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="radio" name="level" value="advanced" class="accent-cyan-400"> 上級者
+          </label>
+        </div>
+      </div>
+
+      <div class="mb-5">
+        <label class="font-medium block mb-2">ウェット装備</label>
+        <div class="flex gap-2 flex-wrap">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="radio" name="gear" value="none" checked class="accent-cyan-400"> 水着のみ
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="radio" name="gear" value="cap" class="accent-cyan-400"> +キャップ・手袋
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="radio" name="gear" value="wetsuit" class="accent-cyan-400"> ウェットスーツ
+          </label>
+        </div>
+      </div>
+
+      <button onclick="calculate()" class="w-full py-3 bg-cyan-600 hover:bg-cyan-500 rounded-lg font-bold text-lg" aria-label="計算する">
+        安全時間を計算
+      </button>
+    </div>
+
+    <!-- Results Panel -->
+    <div id="results" class="bg-gray-800 rounded-xl p-6 border border-gray-700 fade-in">
+      <h2 class="text-xl font-bold text-cyan-300 mb-4">計算結果</h2>
+
+      <div class="text-center mb-6">
+        <div class="text-5xl font-bold text-cyan-400" id="safeTime">-</div>
+        <div class="text-sm text-gray-400 mt-1">推奨露出時間</div>
+      </div>
+
+      <div class="mb-5">
+        <div class="flex justify-between mb-2">
+          <span class="font-medium">低体温症リスク</span>
+          <span id="riskLabel" class="font-bold">-</span>
+        </div>
+        <div class="bg-gray-700 rounded-full h-4 overflow-hidden">
+          <div id="riskBar" class="risk-meter h-4 rounded-full bg-green-500" style="width:0%"></div>
+        </div>
+        <div id="riskDetail" class="text-xs text-gray-400 mt-1"></div>
+      </div>
+
+      <div id="stages" class="space-y-2 mb-4"></div>
+      <div id="warningBox" class="hidden bg-red-900 border border-red-600 rounded-lg p-3 text-sm text-red-200"></div>
+    </div>
+  </div>
+
+  <!-- Health Benefits -->
+  <div id="benefits" class="bg-gray-800 rounded-xl p-6 border border-green-800 mb-6 fade-in">
+    <h2 class="text-xl font-bold text-green-400 mb-4">健康効果（科学的根拠付き）</h2>
+    <div id="benefitList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+  </div>
+
+  <!-- Session Log -->
+  <div class="bg-gray-800 rounded-xl p-6 border border-gray-700">
+    <div class="flex justify-between items-center mb-4">
+      <h2 class="text-xl font-bold text-purple-400">セッションログ</h2>
+      <button onclick="logSession()" class="px-4 py-2 bg-purple-700 hover:bg-purple-600 rounded text-sm font-bold" aria-label="セッションを記録">+ 記録する</button>
+    </div>
+    <div id="sessionList" class="space-y-2 max-h-48 overflow-y-auto"></div>
+  </div>
+</div>
+
+<script>
+const HEALTH_BENEFITS = [
+  {title:'褐色脂肪細胞の活性化', desc:'10°C以下の水温で褐色脂肪が活性化。体温調節と代謝向上に寄与。(研究: Yoneshiro et al., 2013)', temp:[0,15], emoji:'🔥'},
+  {title:'炎症マーカーの低下', desc:'定期的な冷水浴がIL-6, TNF-αなどの炎症マーカーを低下させる。(Mooventhan & Nivethitha, 2014)', temp:[0,25], emoji:'💊'},
+  {title:'精神的健康の向上', desc:'コルチゾール調節とノルエピネフリン分泌増加により、ストレス・不安・うつ症状を改善。(van Tulleken et al., 2018)', temp:[0,20], emoji:'🧠'},
+  {title:'免疫機能強化', desc:'白血球と顆粒球の増加。ウィム・ホフ法研究で示された免疫応答の改善。(Kox et al., 2014)', temp:[5,20], emoji:'🛡️'},
+  {title:'筋肉痛回復の加速', desc:'運動後の冷水浴（CWIT）が筋肉の炎症と遅延性筋肉痛（DOMS）を軽減。(Bleakley et al., 2012)', temp:[10,15], emoji:'💪'},
+  {title:'睡眠の質の向上', desc:'冷水習慣が副交感神経活動を高め、深い睡眠ステージへの移行を促進。', temp:[10,20], emoji:'😴'},
+  {title:'皮膚・毛髪への効果', desc:'毛穴の収縮、血行促進により肌のキメが整いやすい。毛根部への血流改善。', temp:[15,25], emoji:'✨'},
+  {title:'エンドルフィン分泌', desc:'冷水ショックにより大量のエンドルフィン放出。自然な多幸感・集中力向上。', temp:[0,18], emoji:'🎯'},
+];
+
+function updateTemp() {
+  const val = parseFloat(document.getElementById('tempSlider').value);
+  document.getElementById('tempVal').textContent = `${val}°C`;
+  calculate();
+}
+
+function calculate() {
+  const temp = parseFloat(document.getElementById('tempSlider').value);
+  const weight = parseFloat(document.getElementById('weightInput').value) || 65;
+  const level = document.querySelector('[name=level]:checked').value;
+  const gear = document.querySelector('[name=gear]:checked').value;
+
+  const levelMult = {beginner:0.5, intermediate:1.0, advanced:1.6}[level];
+  const gearMult = {none:1.0, cap:1.3, wetsuit:3.0}[gear];
+  const weightMult = weight > 80 ? 1.2 : weight < 55 ? 0.8 : 1.0;
+
+  // Base safe time calculation (minutes) based on temperature
+  let baseTime;
+  if (temp < 2) baseTime = 1;
+  else if (temp < 5) baseTime = 3;
+  else if (temp < 10) baseTime = 8;
+  else if (temp < 15) baseTime = 20;
+  else if (temp < 20) baseTime = 45;
+  else baseTime = 90;
+
+  const safeTime = Math.round(baseTime * levelMult * gearMult * weightMult);
+
+  // Risk calculation (0-100)
+  let risk;
+  if (temp < 2) risk = 95;
+  else if (temp < 5) risk = 80;
+  else if (temp < 10) risk = 60;
+  else if (temp < 15) risk = 35;
+  else if (temp < 20) risk = 15;
+  else risk = 5;
+  risk = Math.max(5, risk / (levelMult * gearMult * weightMult * 0.5 + 0.5));
+
+  document.getElementById('safeTime').textContent = safeTime >= 60
+    ? `${Math.floor(safeTime/60)}時間${safeTime%60}分`
+    : `${safeTime}分`;
+
+  const bar = document.getElementById('riskBar');
+  const label = document.getElementById('riskLabel');
+  const detail = document.getElementById('riskDetail');
+  bar.style.width = Math.min(risk, 100) + '%';
+
+  if (risk >= 70) {
+    bar.className = 'risk-meter h-4 rounded-full bg-red-500';
+    label.textContent = '高危険 ⚠️';
+    label.className = 'font-bold text-red-400';
+    detail.textContent = '入水前に救助者を配置してください。単独での入水は禁止。';
+  } else if (risk >= 40) {
+    bar.className = 'risk-meter h-4 rounded-full bg-orange-500';
+    label.textContent = '中程度 ⚠️';
+    label.className = 'font-bold text-orange-400';
+    detail.textContent = '必ず同伴者を確保し、事前のウォームアップを推奨。';
+  } else {
+    bar.className = 'risk-meter h-4 rounded-full bg-green-500';
+    label.textContent = '低リスク ✓';
+    label.className = 'font-bold text-green-400';
+    detail.textContent = '適切な準備と段階的な入水を心がけましょう。';
+  }
+
+  // Stages
+  const stages = document.getElementById('stages');
+  stages.innerHTML = '';
+  const stageData = [
+    {time:'0-1分', name:'初期ショック期', desc:'心拍数・血圧急上昇。深呼吸で落ち着く。', color:'text-yellow-400'},
+    {time:'1-3分', name:'冷却期', desc:'皮膚感覚低下。泳ぎを始めて体温維持。', color:'text-blue-300'},
+    {time:`3-${Math.min(safeTime, 30)}分`, name:'快適期', desc:'体が水温に順応。最もベネフィットを得る時間。', color:'text-green-400'},
+    {time:'限界時', name:'退水サイン', desc:'唇が紫に、筋肉が硬直し始めたら即退水。', color:'text-red-400'},
+  ];
+  stageData.forEach(s => {
+    const div = document.createElement('div');
+    div.className = 'flex gap-2 text-sm bg-gray-700 rounded p-2';
+    div.innerHTML = `<span class="text-gray-400 flex-shrink-0 w-16">${s.time}</span><span class="${s.color} font-bold w-24 flex-shrink-0">${s.name}</span><span class="text-gray-300">${s.desc}</span>`;
+    stages.appendChild(div);
+  });
+
+  const warn = document.getElementById('warningBox');
+  if (temp < 5 || (temp < 10 && level === 'beginner')) {
+    warn.classList.remove('hidden');
+    warn.textContent = '⚠️ 警告: この条件は上級者のみ対象です。初心者は絶対に単独入水しないでください。救急対応の準備が必要です。';
+  } else {
+    warn.classList.add('hidden');
+  }
+
+  // Benefits
+  renderBenefits(temp);
+}
+
+function renderBenefits(temp) {
+  const list = document.getElementById('benefitList');
+  list.innerHTML = '';
+  const active = HEALTH_BENEFITS.filter(b => temp >= b.temp[0] && temp <= b.temp[1]);
+  active.forEach(b => {
+    const div = document.createElement('div');
+    div.className = 'bg-gray-700 rounded-lg p-3 border border-green-900';
+    div.innerHTML = `<div class="flex items-center gap-2 font-bold text-green-300 mb-1">${b.emoji} ${b.title}</div><div class="text-xs text-gray-300">${b.desc}</div>`;
+    list.appendChild(div);
+  });
+  if (!active.length) {
+    list.innerHTML = '<div class="text-gray-500 text-sm">この水温帯では効果が限定的です</div>';
+  }
+}
+
+function logSession() {
+  const temp = parseFloat(document.getElementById('tempSlider').value);
+  const level = document.querySelector('[name=level]:checked').value;
+  const timeEl = document.getElementById('safeTime').textContent;
+  const sessions = JSON.parse(localStorage.getItem('coldWaterSessions') || '[]');
+  sessions.unshift({
+    date: new Date().toLocaleDateString('ja-JP'),
+    temp, level, duration: prompt('実際の入水時間（分）を入力してください:', '5') || '-'
+  });
+  if (sessions.length > 50) sessions.pop();
+  localStorage.setItem('coldWaterSessions', JSON.stringify(sessions));
+  renderSessions();
+}
+
+function renderSessions() {
+  const sessions = JSON.parse(localStorage.getItem('coldWaterSessions') || '[]');
+  const list = document.getElementById('sessionList');
+  list.innerHTML = '';
+  if (!sessions.length) {
+    list.innerHTML = '<div class="text-gray-500 text-sm">記録がまだありません</div>';
+    return;
+  }
+  sessions.forEach(s => {
+    const levelLabel = {beginner:'初心者',intermediate:'中級者',advanced:'上級者'}[s.level];
+    const div = document.createElement('div');
+    div.className = 'session-row flex gap-4 bg-gray-700 rounded p-2 text-sm';
+    div.innerHTML = `<span class="text-gray-400">${s.date}</span><span class="text-cyan-400 font-bold">${s.temp}°C</span><span class="text-gray-300">${levelLabel}</span><span class="text-purple-400">${s.duration}分</span>`;
+    list.appendChild(div);
+  });
+}
+
+calculate();
+renderSessions();
+</script>
+<div class="max-w-5xl mx-auto mt-4 p-3 bg-yellow-900 border border-yellow-600 rounded-lg text-xs text-yellow-200">
+  ⚠️ <strong>医療免責事項</strong>: 本ツールは教育・参考目的のみです。冷水浴は心疾患・血圧異常・レイノー症候群等のある方には危険です。実践前に必ず医師にご相談ください。本ツールの情報に基づく行動の結果について、一切の責任を負いません。
+</div>
+</body>
+</html>
